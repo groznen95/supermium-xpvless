@@ -1,0 +1,96 @@
+name: One hosted build stage
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      stage:
+        type: string
+        required: true
+      previous_artifact:
+        type: string
+        default: ''
+      resume_run_id:
+        type: string
+        default: ''
+      compile_minutes:
+        type: number
+        default: 180
+      max_checkpoint_mib:
+        type: number
+        default: 200
+    outputs:
+      complete:
+        value: ${{ jobs.stage.outputs.complete }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 350
+    outputs:
+      complete: ${{ steps.run.outputs.complete }}
+    env:
+      STAGE_MODE: ${{ inputs.mode }}
+      COMPILE_MINUTES: ${{ inputs.compile_minutes }}
+      CHECKPOINT_LIMIT_MIB: ${{ inputs.max_checkpoint_mib }}
+      PREVIOUS_ARTIFACT: ${{ inputs.previous_artifact }}
+      PYTHONUNBUFFERED: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify and unpack source bundle
+        run: python unpack.py
+      - name: Restore previous checkpoint artifact
+        if: inputs.previous_artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ inputs.previous_artifact }}
+          path: incoming
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.resume_run_id || github.run_id }}
+      - name: Prepare or continue bounded compilation
+        id: run
+        run: |
+          $argsList = @('supermium-xpvless/xpvless/staged.py', '--mode', $env:STAGE_MODE, '--work-dir', 'D:\xpstage', '--reports-dir', 'stage-reports', '--compile-minutes', $env:COMPILE_MINUTES, '--max-checkpoint-mib', $env:CHECKPOINT_LIMIT_MIB)
+          if ($env:STAGE_MODE -eq 'build') { $argsList += @('--checkpoint-out', 'D:\xp-checkpoint', '--package-out', 'D:\xp-package') }
+          if ($env:PREVIOUS_ARTIFACT -ne '') { $argsList += @('--checkpoint-in', (Join-Path $env:GITHUB_WORKSPACE 'incoming')) }
+          python -u @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload verified checkpoint
+        if: success() && steps.run.outputs.checkpoint_ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: checkpoint-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: D:/xp-checkpoint/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Upload compiled and native-tested browser
+        if: success() && steps.run.outputs.complete == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Supermium-150-XpVless-x86-XP-untested-${{ github.run_id }}
+          path: D:/xp-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: diagnostics-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: stage-reports/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 1

@@ -1,82 +1,141 @@
-name: Build Supermium 150 for XP x86
-
+name: Build Supermium 150 in hosted stages
 on:
   workflow_dispatch:
     inputs:
-      runner_labels:
-        description: 'JSON labels for a configured Windows x64 runner (200+ GiB free, VS 2026)'
-        type: string
-        required: true
-        default: '["self-hosted","Windows","X64","xpvless-build"]'
-      work_dir:
-        description: 'Short build path without spaces; same commit can resume here'
-        type: string
-        required: true
-        default: 'C:\xpbuild150'
-      jobs:
-        description: 'Concurrent compilation jobs (1-256); 8 recommended for 32+ GiB RAM'
+      mode:
+        description: 'prepare measures real source/dependency footprint without compiling'
+        type: choice
+        options: [prepare, build]
+        default: prepare
+      stages:
+        description: 'Maximum sequential compilation stages'
+        type: choice
+        options: ['1', '2', '4', '8']
+        default: '1'
+      compile_minutes:
+        description: 'Compiler budget per stage, 1-240 minutes; snapshot time is additional'
         type: number
-        required: true
-        default: 8
-
+        default: 180
+      max_checkpoint_mib:
+        description: 'PER-checkpoint storage ceiling; 200 is conservative, not a guarantee of free account usage'
+        type: number
+        default: 200
+      resume_run_id:
+        description: 'Optional previous run ID; requires resume_artifact'
+        type: string
+        default: ''
+      resume_artifact:
+        description: 'Optional exact checkpoint artifact name from that run'
+        type: string
+        default: ''
 permissions:
   contents: read
-
-# Manual builds only: pull-request code is never sent to the build runner.
-# Serialise access to the persistent workspace, including reruns and other refs.
+  actions: read
 concurrency:
-  group: xpvless-windows-build
+  group: xpvless-hosted-stages
   cancel-in-progress: false
-
 jobs:
-  build:
-    runs-on: ${{ fromJSON(inputs.runner_labels) }}
-    timeout-minutes: 350
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: supermium-xpvless
+  prepare:
+    if: inputs.mode == 'prepare'
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: prepare
+      stage: prepare
+      compile_minutes: 1
+      max_checkpoint_mib: 1
+  stage-1:
+    if: inputs.mode == 'build'
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '1'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: ${{ inputs.resume_artifact }}
+      resume_run_id: ${{ inputs.resume_run_id }}
+  stage-2:
+    needs: stage-1
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-1.outputs.complete == 'false' && fromJSON(inputs.stages) >= 2
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '2'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-1-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-3:
+    needs: stage-2
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-2.outputs.complete == 'false' && fromJSON(inputs.stages) >= 3
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '3'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-2-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-4:
+    needs: stage-3
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-3.outputs.complete == 'false' && fromJSON(inputs.stages) >= 4
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '4'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-3-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-5:
+    needs: stage-4
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-4.outputs.complete == 'false' && fromJSON(inputs.stages) >= 5
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '5'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-4-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-6:
+    needs: stage-5
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-5.outputs.complete == 'false' && fromJSON(inputs.stages) >= 6
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '6'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-5-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-7:
+    needs: stage-6
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-6.outputs.complete == 'false' && fromJSON(inputs.stages) >= 7
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '7'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-6-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-8:
+    needs: stage-7
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-7.outputs.complete == 'false' && fromJSON(inputs.stages) >= 8
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '8'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-7-${{ github.run_id }}-${{ github.run_attempt }}
+  outcome:
+    if: always() && inputs.mode == 'build'
+    needs: [stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     env:
-      XPVLESS_WORK_DIR: ${{ inputs.work_dir }}
-      XPVLESS_JOBS: ${{ inputs.jobs }}
-      PYTHONUNBUFFERED: '1'
+      COMPLETION: ${{ join(needs.*.outputs.complete, ',') }}
+      RESULTS: ${{ join(needs.*.result, ',') }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-          architecture: x64
-      - name: Verify and unpack source archive
-        working-directory: .
-        run: python unpack.py
-      - name: Check source bundle and build tools
+      - name: Require actual browser completion
         run: |
-          python -m unittest discover -s xpvless/tests -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python xpvless/ci.py --validate-only
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prepare, compile, test and package
-        run: |
-          $package = Join-Path $env:XPVLESS_WORK_DIR "package-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          python -u xpvless/ci.py --work-dir $env:XPVLESS_WORK_DIR --output $package --jobs $env:XPVLESS_JOBS --reports-dir ../ci-results
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload compiled browser
-        if: success()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Supermium-150-XpVless-x86-XP-untested-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ inputs.work_dir }}/package-${{ github.run_id }}-${{ github.run_attempt }}/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - name: Upload build diagnostics and C++ test XML
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Supermium-build-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ci-results/
-          if-no-files-found: warn
-          compression-level: 6
-          retention-days: 7
+          if [[ ",$COMPLETION," != *",true,"* || ",$RESULTS," == *",failure,"* || ",$RESULTS," == *",cancelled,"* ]]; then
+            echo 'Browser not completed. Inspect diagnostics; resume from a valid checkpoint if one was uploaded.'
+            exit 1
+          fi
+          echo 'Browser compiled and native-tested. XP runtime validation remains pending.'
