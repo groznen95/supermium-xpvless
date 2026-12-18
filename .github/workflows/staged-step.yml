@@ -59,6 +59,16 @@ jobs:
           path: incoming
           github-token: ${{ github.token }}
           run-id: ${{ inputs.resume_run_id || github.run_id }}
+      - name: Measure capacity on this exact build VM
+        run: |
+          $volumes = Get-Volume | Where-Object { $_.DriveLetter } | Select-Object DriveLetter, FileSystemType, @{N='CapacityGiB'; E={[math]::Round($_.Size / 1GB, 2)}}, @{N='FreeGiB'; E={[math]::Round($_.SizeRemaining / 1GB, 2)}}
+          $text = $volumes | Format-Table -AutoSize | Out-String
+          Write-Host $text
+          '### Capacity after checkout and Python setup' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          '<pre>' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $text | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          '</pre>' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          python -c "import pathlib,shutil; p=pathlib.Path('D:/xpstage'); parent=p.parent; print('resolved=',p.resolve()); print('volume bytes=',shutil.disk_usage(parent))"
       - name: Prepare or continue bounded compilation
         id: run
         run: |
