@@ -10,16 +10,16 @@ on:
       stages:
         description: 'Maximum sequential compilation stages'
         type: choice
-        options: ['1', '2', '4', '8']
-        default: '1'
+        options: ['1', '2', '4', '8', '12']
+        default: '12'
       compile_minutes:
-        description: 'Compiler budget per stage, 1-240 minutes; snapshot time is additional'
+        description: 'Upper bound of compile time per stage (minutes); each stage also stops in time to save its checkpoint'
         type: number
-        default: 180
+        default: 330
       max_checkpoint_mib:
-        description: 'PER-checkpoint storage ceiling; 200 is conservative, not a guarantee of free account usage'
+        description: 'Per-checkpoint size cap in MiB; 0 = none (a checkpoint is the whole ~50 GiB workspace, compressed)'
         type: number
-        default: 200
+        default: 0
       resume_run_id:
         description: 'Optional previous run ID; requires resume_artifact'
         type: string
@@ -30,7 +30,7 @@ on:
         default: ''
 permissions:
   contents: read
-  actions: read
+  actions: write
 concurrency:
   group: xpvless-hosted-stages
   cancel-in-progress: false
@@ -123,9 +123,49 @@ jobs:
       compile_minutes: ${{ inputs.compile_minutes }}
       max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
       previous_artifact: checkpoint-7-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-9:
+    needs: stage-8
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-8.outputs.complete == 'false' && fromJSON(inputs.stages) >= 9
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '9'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-8-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-10:
+    needs: stage-9
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-9.outputs.complete == 'false' && fromJSON(inputs.stages) >= 10
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '10'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-9-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-11:
+    needs: stage-10
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-10.outputs.complete == 'false' && fromJSON(inputs.stages) >= 11
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '11'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-10-${{ github.run_id }}-${{ github.run_attempt }}
+  stage-12:
+    needs: stage-11
+    if: inputs.mode == 'build' && !failure() && !cancelled() && needs.stage-11.outputs.complete == 'false' && fromJSON(inputs.stages) >= 12
+    uses: ./.github/workflows/staged-step.yml
+    with:
+      mode: build
+      stage: '12'
+      compile_minutes: ${{ inputs.compile_minutes }}
+      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      previous_artifact: checkpoint-11-${{ github.run_id }}-${{ github.run_attempt }}
   outcome:
     if: always() && inputs.mode == 'build'
-    needs: [stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8]
+    needs: [stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10, stage-11, stage-12]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

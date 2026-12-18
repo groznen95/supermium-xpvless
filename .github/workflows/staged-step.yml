@@ -16,20 +16,22 @@ on:
         default: ''
       compile_minutes:
         type: number
-        default: 180
+        default: 330
       max_checkpoint_mib:
         type: number
-        default: 200
+        default: 0
     outputs:
       complete:
         value: ${{ jobs.stage.outputs.complete }}
 permissions:
   contents: read
-  actions: read
+  actions: write
 jobs:
   stage:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 350
+    # Hosted jobs stop at 360 minutes. staged.py finishes compiling early
+    # enough to pack and upload its checkpoint before XPV_DEADLINE.
+    timeout-minutes: 358
     outputs:
       complete: ${{ steps.run.outputs.complete }}
     env:
@@ -42,6 +44,10 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Record job deadline
+        run: |
+          $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 340 * 60
+          "XPV_DEADLINE=$deadline" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -75,6 +81,7 @@ jobs:
           $argsList = @('supermium-xpvless/xpvless/staged.py', '--mode', $env:STAGE_MODE, '--work-dir', 'D:\xpstage', '--reports-dir', 'stage-reports', '--compile-minutes', $env:COMPILE_MINUTES, '--max-checkpoint-mib', $env:CHECKPOINT_LIMIT_MIB)
           if ($env:STAGE_MODE -eq 'build') { $argsList += @('--checkpoint-out', 'D:\xp-checkpoint', '--package-out', 'D:\xp-package') }
           if ($env:PREVIOUS_ARTIFACT -ne '') { $argsList += @('--checkpoint-in', (Join-Path $env:GITHUB_WORKSPACE 'incoming')) }
+          if ($env:STAGE_MODE -eq 'build') { $argsList += @('--deadline-epoch', $env:XPV_DEADLINE) }
           python -u @argsList
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload verified checkpoint
@@ -86,6 +93,19 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+      - name: Delete the consumed checkpoint of this run
+        # The next checkpoint is uploaded; the previous one is no longer needed
+        # and would otherwise occupy artifact storage for a day.
+        if: success() && inputs.previous_artifact != '' && inputs.resume_run_id == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONSUMED: ${{ inputs.previous_artifact }}
+        run: |
+          $list = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/artifacts?per_page=100" | ConvertFrom-Json
+          foreach ($artifact in $list.artifacts | Where-Object { $_.name -eq $env:CONSUMED }) {
+            gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($artifact.id)"
+            Write-Host "Deleted $($artifact.name) ($([math]::Round($artifact.size_in_bytes / 1GB, 2)) GiB)"
+          }
       - name: Upload compiled and native-tested browser
         if: success() && steps.run.outputs.complete == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -93,8 +113,8 @@ jobs:
           name: Supermium-150-XpVless-x86-XP-untested-${{ github.run_id }}
           path: D:/xp-package/
           if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+          compression-level: 6
+          retention-days: 7
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
