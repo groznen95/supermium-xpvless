@@ -1,0 +1,61 @@
+name: Measure hosted Windows capacity
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/runner-capacity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    steps:
+      - name: Measure volumes, RAM, SDK and Visual Studio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $volumes = @(Get-Volume | Where-Object { $_.DriveLetter } | ForEach-Object {
+            [ordered]@{
+              drive = [string]$_.DriveLetter
+              filesystem = [string]$_.FileSystemType
+              capacity_gib = [math]::Round($_.Size / 1GB, 2)
+              free_gib = [math]::Round($_.SizeRemaining / 1GB, 2)
+            }
+          })
+          $os = Get-CimInstance Win32_OperatingSystem
+          $where = [System.IO.Path]::Combine(${env:ProgramFiles(x86)}, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+          $instances = @()
+          if (Test-Path $where) {
+            $raw = & $where -products '*' -version '[18.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.ATLMFC -format json -utf8
+            if ($LASTEXITCODE -ne 0) { throw 'vswhere failed' }
+            $instances = @($raw | ConvertFrom-Json)
+          }
+          $sdkRoot = 'C:/Program Files (x86)/Windows Kits/10/Include'
+          $sdks = @(Get-ChildItem $sdkRoot -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+          $ntfs = @($volumes | Where-Object { $_.filesystem -eq 'NTFS' } | Sort-Object free_gib -Descending)
+          $best = if ($ntfs.Count) { $ntfs[0].free_gib } else { 0 }
+          $report = [ordered]@{
+            image = $env:ImageVersion
+            ram_gib = [math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
+            cpu_count = [Environment]::ProcessorCount
+            volumes = $volumes
+            vs2026_with_cpp_and_mfc = @($instances | ForEach-Object { $_.installationVersion })
+            sdk_headers = $sdks
+            largest_ntfs_free_gib = $best
+            current_recipe_minimum_free_gib = 100
+            current_recipe_can_start = ($best -ge 100 -and $instances.Count -gt 0 -and $sdks -contains '10.0.26100.0')
+            full_build_disk_usage_measured = $false
+            source_downloaded = $false
+            browser_compiled = $false
+          }
+          $json = $report | ConvertTo-Json -Depth 6
+          Write-Output $json
+          '# Hosted Windows capacity' | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          '<pre>' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $json | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          '</pre>' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          'Read-only inventory. No Chromium download, cleanup, artifact upload or compilation.' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
