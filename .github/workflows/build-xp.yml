@@ -1,0 +1,82 @@
+name: Build Supermium 150 for XP x86
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_labels:
+        description: 'JSON labels for a configured Windows x64 runner (200+ GiB free, VS 2026)'
+        type: string
+        required: true
+        default: '["self-hosted","Windows","X64","xpvless-build"]'
+      work_dir:
+        description: 'Short build path without spaces; same commit can resume here'
+        type: string
+        required: true
+        default: 'C:\xpbuild150'
+      jobs:
+        description: 'Concurrent compilation jobs (1-256); 8 recommended for 32+ GiB RAM'
+        type: number
+        required: true
+        default: 8
+
+permissions:
+  contents: read
+
+# Manual builds only: pull-request code is never sent to the build runner.
+# Serialise access to the persistent workspace, including reruns and other refs.
+concurrency:
+  group: xpvless-windows-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ${{ fromJSON(inputs.runner_labels) }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: supermium-xpvless
+    env:
+      XPVLESS_WORK_DIR: ${{ inputs.work_dir }}
+      XPVLESS_JOBS: ${{ inputs.jobs }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify and unpack source archive
+        working-directory: .
+        run: python unpack.py
+      - name: Check source bundle and build tools
+        run: |
+          python -m unittest discover -s xpvless/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python xpvless/ci.py --validate-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare, compile, test and package
+        run: |
+          $package = Join-Path $env:XPVLESS_WORK_DIR "package-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          python -u xpvless/ci.py --work-dir $env:XPVLESS_WORK_DIR --output $package --jobs $env:XPVLESS_JOBS --reports-dir ../ci-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload compiled browser
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Supermium-150-XpVless-x86-XP-untested-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ inputs.work_dir }}/package-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Upload build diagnostics and C++ test XML
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Supermium-build-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-results/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 7
