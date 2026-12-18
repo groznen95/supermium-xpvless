@@ -49,8 +49,8 @@ jobs:
     with:
       mode: build
       stage: '1'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: ${{ inputs.resume_artifact }}
       resume_run_id: ${{ inputs.resume_run_id }}
   stage-2:
@@ -60,8 +60,8 @@ jobs:
     with:
       mode: build
       stage: '2'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-1-${{ github.run_id }}-${{ github.run_attempt }}
   stage-3:
     needs: stage-2
@@ -70,8 +70,8 @@ jobs:
     with:
       mode: build
       stage: '3'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-2-${{ github.run_id }}-${{ github.run_attempt }}
   stage-4:
     needs: stage-3
@@ -80,8 +80,8 @@ jobs:
     with:
       mode: build
       stage: '4'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-3-${{ github.run_id }}-${{ github.run_attempt }}
   stage-5:
     needs: stage-4
@@ -90,8 +90,8 @@ jobs:
     with:
       mode: build
       stage: '5'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-4-${{ github.run_id }}-${{ github.run_attempt }}
   stage-6:
     needs: stage-5
@@ -100,8 +100,8 @@ jobs:
     with:
       mode: build
       stage: '6'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-5-${{ github.run_id }}-${{ github.run_attempt }}
   stage-7:
     needs: stage-6
@@ -110,8 +110,8 @@ jobs:
     with:
       mode: build
       stage: '7'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-6-${{ github.run_id }}-${{ github.run_attempt }}
   stage-8:
     needs: stage-7
@@ -120,8 +120,8 @@ jobs:
     with:
       mode: build
       stage: '8'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-7-${{ github.run_id }}-${{ github.run_attempt }}
   stage-9:
     needs: stage-8
@@ -130,8 +130,8 @@ jobs:
     with:
       mode: build
       stage: '9'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-8-${{ github.run_id }}-${{ github.run_attempt }}
   stage-10:
     needs: stage-9
@@ -140,8 +140,8 @@ jobs:
     with:
       mode: build
       stage: '10'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-9-${{ github.run_id }}-${{ github.run_attempt }}
   stage-11:
     needs: stage-10
@@ -150,8 +150,8 @@ jobs:
     with:
       mode: build
       stage: '11'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-10-${{ github.run_id }}-${{ github.run_attempt }}
   stage-12:
     needs: stage-11
@@ -160,8 +160,8 @@ jobs:
     with:
       mode: build
       stage: '12'
-      compile_minutes: ${{ inputs.compile_minutes }}
-      max_checkpoint_mib: ${{ inputs.max_checkpoint_mib }}
+      compile_minutes: ${{ fromJSON(inputs.compile_minutes) }}
+      max_checkpoint_mib: ${{ fromJSON(inputs.max_checkpoint_mib) }}
       previous_artifact: checkpoint-11-${{ github.run_id }}-${{ github.run_attempt }}
   outcome:
     if: always() && inputs.mode == 'build'
